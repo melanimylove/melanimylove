@@ -37,7 +37,7 @@ query($login: String!, $from: DateTime!, $to: DateTime!) {
 const response = await fetch("https://api.github.com/graphql", {
   method: "POST",
   headers: {
-    Authorization: \`Bearer \${token}\`,
+   Authorization: "Bearer " + token,
     "Content-Type": "application/json",
     "User-Agent": "GitSkin"
   },
