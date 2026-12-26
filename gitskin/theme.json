@@ -1,0 +1,15 @@
+{
+  "colors": [
+    "#eee8ea",
+    "#f7d8e2",
+    "#f3b1c9",
+    "#d976a1",
+    "#a83f72"
+  ],
+  "background": "#fff7fa",
+  "border": "#f0bfd0",
+  "text": "#6b4053",
+  "radius": 4,
+  "title": "Contributions",
+  "showTotal": true
+}
