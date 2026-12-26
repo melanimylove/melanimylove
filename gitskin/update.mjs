@@ -1,21 +1,90 @@
-import {readFile,writeFile,mkdir} from "node:fs/promises";
-import {normalize,renderGraph,themeOf} from "./graph.mjs";
+import {readFile, writeFile} from "node:fs/promises";
+import {normalize, renderGraph, themeOf} from "./graph.mjs";
 
-const token=process.env.GITSKIN_READ_TOKEN;
-if(!token) throw Error("Missing GITSKIN_READ_TOKEN secret. Nothing was published.");
-const owner=process.env.GITHUB_REPOSITORY_OWNER;
-if(!owner) throw Error("No repository owner provided.");
-const query=`query { viewer { login contributionsCollection { contributionCalendar { weeks { contributionDays { date contributionCount contributionLevel } } } } } }`;
-const response=await fetch("https://api.github.com/graphql",{
-  method:"POST", headers:{Authorization:`Bearer ${token}`,"Content-Type":"application/json","User-Agent":"GitSkin"},
-  body:JSON.stringify({query})
+const token = process.env.GITSKIN_READ_TOKEN;
+const owner = process.env.GITHUB_REPOSITORY_OWNER;
+
+if (!token || !owner) {
+  throw Error("Missing GitHub token or owner");
+}
+
+const end = new Date();
+const from = new Date(Date.UTC(
+  end.getUTCFullYear(),
+  end.getUTCMonth(),
+  end.getUTCDate() - 364
+));
+
+const query = `
+query($login: String!, $from: DateTime!, $to: DateTime!) {
+  viewer { login }
+  user(login: $login) {
+    login
+    contributionsCollection(from: $from, to: $to) {
+      contributionCalendar {
+        weeks {
+          contributionDays {
+            date
+            contributionCount
+            contributionLevel
+          }
+        }
+      }
+    }
+  }
+}`;
+
+const response = await fetch("https://api.github.com/graphql", {
+  method: "POST",
+  headers: {
+    Authorization: \`Bearer \${token}\`,
+    "Content-Type": "application/json",
+    "User-Agent": "GitSkin"
+  },
+  body: JSON.stringify({
+    query,
+    variables: {
+      login: owner,
+      from: from.toISOString(),
+      to: end.toISOString()
+    }
+  })
 });
-if(!response.ok) throw Error("GitHub API request failed: "+response.status);
-const json=await response.json();
-if(json.errors?.length || !json.data?.viewer) throw Error("GitHub GraphQL request failed; check the read token.");
-if(json.data.viewer.login.toLowerCase()!==owner.toLowerCase()) throw Error("Token must belong to the profile repository owner.");
-const theme=themeOf(JSON.parse(await readFile("gitskin/theme.json","utf8")));
-const calendar=normalize(json);
-await mkdir("gitskin",{recursive:true});
-await writeFile("gitskin/contributions.svg",renderGraph(calendar,theme));
-console.log("Contribution graph generated; no token or private repository names written.");
+
+if (!response.ok) {
+  throw Error("GitHub API error: " + response.status);
+}
+
+const json = await response.json();
+
+if (
+  json.errors?.length ||
+  json.data?.viewer?.login?.toLowerCase() !== owner.toLowerCase()
+) {
+  throw Error("GitHub API request failed");
+}
+
+const weeks = json.data?.user?.contributionsCollection
+  ?.contributionCalendar?.weeks;
+
+const days = (weeks || [])
+  .flatMap(w => w.contributionDays || [])
+  .filter(d =>
+    d.date >= from.toISOString().slice(0, 10) &&
+    d.date <= end.toISOString().slice(0, 10)
+  );
+
+console.log("Calendar days received:", days.length);
+
+const calendar = normalize({days});
+
+const theme = themeOf(
+  JSON.parse(await readFile("gitskin/theme.json", "utf8"))
+);
+
+await writeFile(
+  "gitskin/contributions.svg",
+  renderGraph(calendar, theme)
+);
+
+console.log("GitSkin graph updated successfully");
